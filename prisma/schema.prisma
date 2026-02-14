@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// --- Enums ---
+enum Role {
+  ADMIN
+  CURATOR
+  PRODUCER_OWNER
+  PRODUCER_STAFF
+  CUSTOMER
+}
+
+enum Unit {
+  KG
+  UNIT
+  BUNCH
+  LITER
+}
+
+enum CycleStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  FULFILLING
+  COMPLETED
+}
+
+enum OrderType {
+  SURPRISE_SUBSCRIPTION
+  BUILD_YOUR_OWN
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  CONFIRMED
+  PICKING
+  DELIVERED
+  CANCELLED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+}
+
+// --- Users & Roles ---
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  role      Role     @default(CUSTOMER)
+  
+  // Relations
+  producerId String?
+  producer   Producer? @relation(fields: [producerId], references: [id])
+  
+  orders        Order[]
+  subscriptions Subscription[]
+  stockHolds    StockHold[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Producer {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  description String?
+  city        String?
+  isActive    Boolean  @default(false)
+  
+  users       User[]
+  products    Product[]
+  
+  createdAt   DateTime @default(now())
+}
+
+// --- Catalog & Cycle ---
+model Product {
+  id          String   @id @default(uuid())
+  producerId  String
+  producer    Producer @relation(fields: [producerId], references: [id])
+  
+  name        String
+  description String?
+  photoUrl    String?
+  unit        Unit
+  basePrice   Decimal
+  category    String // 'folhas', 'frutas', etc.
+  tags        String? // JSON array ou CSV: "no_coentro,organic"
+
+  availabilities Availability[]
+  
+  createdAt      DateTime       @default(now())
+}
+
+model Cycle {
+  id           String      @id @default(uuid())
+  alias        String
+  ordersOpen   DateTime
+  ordersClose  DateTime
+  deliveryDate DateTime
+  status       CycleStatus @default(DRAFT)
+
+  availabilities Availability[]
+  orders         Order[]
+  stockHolds     StockHold[] // Para limpar holds deste ciclo
+
+  createdAt DateTime @default(now())
+}
+
+model Availability {
+  id           String  @id @default(uuid())
+  cycleId      String
+  cycle        Cycle   @relation(fields: [cycleId], references: [id])
+  productId    String
+  product      Product @relation(fields: [productId], references: [id])
+  
+  price        Decimal // Custo base neste ciclo
+  qtyAvailable Decimal
+  qtyReserved  Decimal @default(0) // Soma de pedidos confirmados
+  
+  // Curadoria
+  isApproved   Boolean @default(false)
+  curatedPrice Decimal? // Preço de venda (com markup)
+  
+  stockHolds    StockHold[] // Holds temporários apontam pra cá
+
+  @@unique([cycleId, productId])
+}
+
+// --- Subscription Logic ---
+model BasketPlan {
+  id          String  @id @default(uuid())
+  name        String  // "Cesta P", "Cesta M"
+  price       Decimal // Preço fixo da assinatura
+  description String?
+  rules       Json    // { categories: [{cat: 'folhas', count: 2}], substitutions: [...] }
+  
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id             String             @id @default(uuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id])
+  planId         String
+  plan           BasketPlan         @relation(fields: [planId], references: [id])
+  
+  status         SubscriptionStatus @default(ACTIVE)
+  deliveryMethod String             // 'DELIVERY' | 'PICKUP'
+  preferences    Json?              // { "no_coentro": true }
+  
+  address        String? // Simplificado
+  
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// --- Orders ---
+model Order {
+  id            String      @id @default(uuid())
+  cycleId       String
+  cycle         Cycle       @relation(fields: [cycleId], references: [id])
+  userId        String
+  user          User        @relation(fields: [userId], references: [id])
+  
+  type          OrderType
+  status        OrderStatus @default(PENDING_PAYMENT)
+  
+  // Pricing Snapshot
+  subtotal      Decimal
+  platformFee   Decimal
+  deliveryFee   Decimal
+  total         Decimal
+  
+  items             Json // Snapshot dos itens { productId, name, qty, price }
+  substitutionsLog  Json? // [{ original: 'Alface', replacedBy: 'Rúcula', reason: 'Out of stock' }]
+  
+  createdAt DateTime @default(now())
+}
+
+// --- Temporary Locks ---
+model StockHold {
+  id             String       @id @default(uuid())
+  cycleId        String
+  cycle          Cycle        @relation(fields: [cycleId], references: [id])
+  availabilityId String
+  availability   Availability @relation(fields: [availabilityId], references: [id])
+  userId         String
+  user           User         @relation(fields: [userId], references: [id])
+  
+  qty       Decimal
+  expiresAt DateTime
+
+  createdAt DateTime @default(now())
+}
