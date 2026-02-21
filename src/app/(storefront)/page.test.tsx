@@ -33,7 +33,8 @@ vi.mock('@/lib/mocks', () => ({
             id: 'c1',
             status: 'OPEN',
             alias: 'Ciclo Teste',
-            deliveryDate: new Date('2024-01-01')
+            deliveryDate: new Date('2024-01-01'),
+            ordersClose: new Date('2023-12-30'),
         }
     ],
     MOCK_AVAILABILITY: [
@@ -84,6 +85,13 @@ vi.mock('lucide-react', () => ({
     Check: (props: any) => <div data-testid="icon-check" {...props} />,
     Leaf: (props: any) => <div data-testid="icon-leaf" {...props} />,
     Search: (props: any) => <div data-testid="icon-search" {...props} />,
+    Truck: (props: any) => <div data-testid="icon-truck" {...props} />,
+    Clock: (props: any) => <div data-testid="icon-clock" {...props} />,
+    ArrowRight: (props: any) => <div data-testid="icon-arrow-right" {...props} />,
+    Heart: (props: any) => <div data-testid="icon-heart" {...props} />,
+    MapPin: (props: any) => <div data-testid="icon-map-pin" {...props} />,
+    Star: (props: any) => <div data-testid="icon-star" {...props} />,
+    AlertCircle: (props: any) => <div data-testid="icon-alert-circle" {...props} />,
 }));
 
 // ── Test Suite ──

@@ -1,180 +1,346 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-// --- Types ---
+// --- Types v2.0 ---
 
-export type Producer = {
+export interface Producer {
     id: string;
     name: string;
     location: string;
-    story: string;
+    story: string; // "Produtor da Vila há 10 anos"
+    phone: string;
+    pix: string;
+    verified: boolean; // Selo de confiança
     joinedDate: string;
-    image: string; // Placeholder or emoji
-    productsCount: number;
-    rating: number;
-};
+    image?: string; // Emoji ou URL de avatar
+}
 
-export type Product = {
+export interface Product {
     id: string;
     producerId: string;
     name: string;
     description: string;
-    price: number;
-    unit: string;
-    image: string;
     category: string;
-    stock: number; // Estoque Disponível no Ciclo Atual
-};
+    price: number; // Preço ao consumidor
+    unit: string;
+    image?: string;
+    stock: number; // Quantidade disponível
+}
 
-export type Cycle = {
+export interface Offer {
+    id: string;
+    producerId: string;
+    productName: string; // "Pão de Fermentação Natural"
+    description: string; // "Saiu do forno agora, quentinho."
+    price: number;
+    unit: string; // "un", "kg", "maço"
+    initialQuantity: number;
+    availableQuantity: number;
+    createdAt: string; // ISO Date
+    expiresAt?: string; // ISO Date (fim do dia geralmente)
+    imageUrl?: string;
+    type: 'FRESH' | 'PROMO' | 'PRE_ORDER'; // Fresco, Sobra/Promo, Encomenda
+    status: 'ACTIVE' | 'SOLD_OUT' | 'EXPIRED';
+}
+
+export interface Cycle {
     id: string;
     alias: string;
     openDate: string;
     closeDate: string;
     deliveryDate: string;
-    status: 'OPEN' | 'CLOSED' | 'FULFILLING' | 'COMPLETED';
-};
+    status: 'DRAFT' | 'OPEN' | 'CLOSED' | 'FULFILLING' | 'COMPLETED';
+}
 
-export type OrderItem = {
-    productId: string;
-    quantity: number;
-    priceAtPurchase: number;
-    productName: string; // Snapshot
-    producerId: string;
-};
-
-export type Order = {
+export interface Demand {
     id: string;
+    userId: string;
+    productTerm: string; // "Robalo", "Manga"
+    createdAt: string;
+    status: 'OPEN' | 'FULFILLED';
+}
+
+export interface OrderItem {
+    offerId: string;
+    productName: string;
+    quantity: number;
+    price: number;
+    priceAtPurchase: number; // Preço no momento da compra
+    producerId: string;
+}
+
+export interface Order {
+    id: string;
+    userId: string;
     customerName: string;
     items: OrderItem[];
     total: number;
-    status: 'PENDING' | 'CONFIRMED' | 'SEPARATED' | 'DELIVERED';
+    status: 'PENDING' | 'CONFIRMED' | 'DELIVERED';
     createdAt: string;
-    isSubscription: boolean; // Flag de Assinatura
-};
+    isSubscription: boolean; // Legado v1.3, manter por compatibilidade
+}
 
 interface AppState {
     producers: Producer[];
     products: Product[];
+    offers: Offer[];
     cycles: Cycle[];
+    demands: Demand[];
     orders: Order[];
+    currentUser: { id: string; name: string; impactStats: { familiesHelped: number } } | null;
 
     // Actions
-    addOrder: (order: Omit<Order, 'id' | 'createdAt' | 'status'>) => void;
-    addProducer: (producer: Producer) => void;
-    addProduct: (product: Product) => void;
-    updateStock: (productId: string, quantityChange: number) => void;
-    createCycle: (cycle: Omit<Cycle, 'id'>) => void;
-    updateOrderStatus: (orderId: string, status: Order['status']) => void;
+    addOffer: (offer: Omit<Offer, 'id' | 'createdAt' | 'status'>) => void;
+    addDemand: (term: string) => void;
+    addOrder: (order: Omit<Order, 'id' | 'createdAt' | 'status' | 'customerName'>) => void;
+    updateOfferStock: (offerId: string, quantityObj: number) => void; // quantityObj = qtd comprada
+    updateOrderStatus: (orderId: string, status: string) => void;
+    registerUser: (name: string) => void;
 }
 
-// --- Seeds (Dados Iniciais com Alma) ---
+// --- Seeds v2.0 ---
 
 const SEED_PRODUCERS: Producer[] = [
     {
         id: 'p1',
         name: 'Dona Marly',
-        location: 'Sítio Boa Esperança (Bainema)',
-        story: 'Dona Marly cultiva hortaliças sem veneno há 20 anos. "Minhas plantas são como filhos", diz ela.',
-        joinedDate: '2024-01-15',
+        location: 'Caminho da Praia',
+        story: 'Faz pão e bolo de aipim toda tarde.',
+        phone: '7599999999',
+        pix: 'marly@pix',
+        verified: true,
+        joinedDate: '2023-01-15',
         image: '👩‍🌾',
-        productsCount: 12,
-        rating: 4.9
     },
     {
         id: 'p2',
-        name: 'Seu João do Mel',
-        location: 'Apiário Ouro (Morere)',
-        story: 'O mel de Seu João é colhido respeitando o ciclo das abelhas Uruçu. Doçura pura da mata atlântica.',
-        joinedDate: '2024-02-10',
-        image: '👨‍🌾',
-        productsCount: 5,
-        rating: 5.0
+        name: 'Seu Zé Pescador',
+        location: 'Porto de Cima',
+        story: 'Pescada fresca do dia. Só vendo o que pesco.',
+        phone: '7588888888',
+        pix: 'ze@pix',
+        verified: true,
+        joinedDate: '2023-02-20',
+        image: '🎣',
     },
     {
         id: 'p3',
-        name: 'Horta Comunitária',
-        location: 'Centro de Morere',
-        story: 'Projeto social que emprega 5 jovens da comunidade. Todo o lucro é reinvestido na escola local.',
-        joinedDate: '2024-03-01',
+        name: 'Horta do Val',
+        location: 'Bainema',
+        story: 'Verduras sem veneno. Colho na hora.',
+        phone: '7577777777',
+        pix: 'val@pix',
+        verified: false,
+        joinedDate: '2023-05-10',
         image: '🌱',
-        productsCount: 8,
-        rating: 4.8
     }
 ];
 
 const SEED_PRODUCTS: Product[] = [
-    { id: 'prod1', producerId: 'p1', name: 'Alface Crespa (Maço)', description: 'Colhida na manhã da entrega. Frescor incomparável.', price: 4.50, unit: 'UN', category: 'Verduras', image: '/images/lettuce.jpg', stock: 15 },
-    { id: 'prod2', producerId: 'p1', name: 'Rúcula Selvagem', description: 'Sabor picante e marcante. Perfeita para saladas e pizzas.', price: 5.00, unit: 'UN', category: 'Verduras', image: '/images/arugula.jpg', stock: 8 },
-    { id: 'prod3', producerId: 'p2', name: 'Mel de Uruçu (250g)', description: 'Ouro líquido. Produção limitada e artesanal.', price: 35.00, unit: 'UN', category: 'Mercearia', image: '/images/honey.jpg', stock: 5 }, // Estoque Baixo!
-    { id: 'prod4', producerId: 'p3', name: 'Ovos Caipira (Dúzia)', description: 'Gemas alaranjadas de galinhas felizes e livres.', price: 18.00, unit: 'DZ', category: 'Ovos', image: '/images/eggs.jpg', stock: 20 },
-    { id: 'prod5', producerId: 'p1', name: 'Coentro Cheiroso', description: 'O tempero da nossa terra. Cultivado com amor.', price: 3.00, unit: 'MAÇO', category: 'Temperos', image: '/images/cilantro.jpg', stock: 30 },
+    {
+        id: 'sp1',
+        producerId: 'p1',
+        name: 'Bolo de Aipim',
+        description: 'Receita da vovó, saído do forno.',
+        category: 'Padaria',
+        price: 15.00,
+        unit: 'un',
+        stock: 5,
+        image: 'https://images.unsplash.com/photo-1621303837174-89787a7d4729?q=80&w=500&auto=format&fit=crop',
+    },
+    {
+        id: 'sp2',
+        producerId: 'p2',
+        name: 'Vermelho Cioba',
+        description: 'Pesca da manhã. Peixe médio/grande.',
+        category: 'Pescados',
+        price: 35.00,
+        unit: 'kg',
+        stock: 8,
+        image: 'https://images.unsplash.com/photo-1534604973900-c43ab4c2e0ab?q=80&w=500&auto=format&fit=crop',
+    },
+    {
+        id: 'sp3',
+        producerId: 'p3',
+        name: 'Rúcula Orgânica',
+        description: 'Maço grande. Colhida na hora.',
+        category: 'Hortifruti',
+        price: 3.50,
+        unit: 'maço',
+        stock: 10,
+        image: 'https://images.unsplash.com/photo-1506484381205-f7945b68db56?q=80&w=500&auto=format&fit=crop',
+    },
+    {
+        id: 'sp4',
+        producerId: 'p1',
+        name: 'Pão de Fermentação Natural',
+        description: 'Leva 24h para fermentar. Vale a pena esperar.',
+        category: 'Padaria',
+        price: 18.00,
+        unit: 'un',
+        stock: 3,
+        image: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?q=80&w=500&auto=format&fit=crop',
+    },
+];
+
+const SEED_OFFERS: Offer[] = [
+    {
+        id: 'o1',
+        producerId: 'p1',
+        productName: 'Bolo de Aipim',
+        description: 'Saiu do forno agora (16h). Ainda quente.',
+        price: 15.00,
+        unit: 'un',
+        initialQuantity: 5,
+        availableQuantity: 3,
+        createdAt: new Date().toISOString(), // Hoje
+        type: 'FRESH',
+        status: 'ACTIVE',
+    },
+    {
+        id: 'o2',
+        producerId: 'p2',
+        productName: 'Vermelho Cioba',
+        description: 'Pesca da manhã. Peixe médio/grande.',
+        price: 35.00,
+        unit: 'kg',
+        initialQuantity: 10,
+        availableQuantity: 8,
+        createdAt: new Date().toISOString(),
+        type: 'FRESH',
+        status: 'ACTIVE',
+    },
+    {
+        id: 'o3',
+        producerId: 'p3',
+        productName: 'Rúcula',
+        description: 'Maço grande. Colhi demais, promoção pra não estragar.',
+        price: 3.50,
+        unit: 'maço',
+        initialQuantity: 10,
+        availableQuantity: 10,
+        createdAt: new Date().toISOString(),
+        type: 'PROMO', // Feature "Sobra"
+        status: 'ACTIVE',
+    }
 ];
 
 const SEED_CYCLES: Cycle[] = [
     {
-        id: 'c1',
-        alias: 'Ciclo 16 - Semana Santa',
-        openDate: new Date().toISOString(),
-        closeDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), // +7 dias
-        deliveryDate: new Date(Date.now() + 9 * 24 * 60 * 60 * 1000).toISOString(),
-        status: 'OPEN'
-    }
+        id: 'sc1',
+        alias: 'Ciclo 05/Fev - Semana de Carnaval',
+        openDate: '2026-02-02T08:00:00',
+        closeDate: '2026-02-04T22:00:00',
+        deliveryDate: '2026-02-06T10:00:00',
+        status: 'OPEN',
+    },
+    {
+        id: 'sc2',
+        alias: 'Ciclo 12/Fev',
+        openDate: '2026-02-09T08:00:00',
+        closeDate: '2026-02-11T22:00:00',
+        deliveryDate: '2026-02-13T10:00:00',
+        status: 'DRAFT',
+    },
 ];
-
-// --- Store Implementation ---
 
 export const useAppStore = create<AppState>()(
     persist(
         (set, get) => ({
             producers: SEED_PRODUCERS,
             products: SEED_PRODUCTS,
+            offers: SEED_OFFERS,
             cycles: SEED_CYCLES,
+            demands: [],
             orders: [],
+            currentUser: { id: 'u1', name: 'Visitante', impactStats: { familiesHelped: 0 } },
 
-            addOrder: (orderData) => set((state) => {
-                const newOrder: Order = {
-                    ...orderData,
-                    id: `ord_${Date.now()}`,
-                    status: 'PENDING',
-                    createdAt: new Date().toISOString(),
-                };
-
-                // Debitar Estoque
-                const updatedProducts = state.products.map(p => {
-                    const item = orderData.items.find(i => i.productId === p.id);
-                    if (item) {
-                        return { ...p, stock: Math.max(0, p.stock - item.quantity) };
-                    }
-                    return p;
-                });
-
-                return {
-                    orders: [newOrder, ...state.orders],
-                    products: updatedProducts
-                };
-            }),
-
-            addProducer: (producer) => set((state) => ({ producers: [...state.producers, producer] })),
-
-            addProduct: (product) => set((state) => ({ products: [...state.products, product] })),
-
-            updateStock: (productId, qty) => set((state) => ({
-                products: state.products.map(p => p.id === productId ? { ...p, stock: p.stock + qty } : p)
+            addOffer: (offer) => set((state) => ({
+                offers: [
+                    {
+                        ...offer,
+                        id: Math.random().toString(36).substr(2, 9),
+                        createdAt: new Date().toISOString(),
+                        status: 'ACTIVE'
+                    },
+                    ...state.offers
+                ]
             })),
 
-            createCycle: (cycleData) => set((state) => ({
-                cycles: [{ ...cycleData, id: `cyc_${Date.now()}` }, ...state.cycles]
+            addDemand: (term) => set((state) => ({
+                demands: [
+                    ...state.demands,
+                    {
+                        id: Math.random().toString(36).substr(2, 9),
+                        userId: state.currentUser?.id || 'anon',
+                        productTerm: term,
+                        createdAt: new Date().toISOString(),
+                        status: 'OPEN'
+                    }
+                ]
+            })),
+
+            addOrder: (orderData) => {
+                const state = get();
+                const newOrder: Order = {
+                    id: Math.random().toString(36).substr(2, 9),
+                    ...orderData,
+                    customerName: state.currentUser?.name || 'Cliente',
+                    userId: state.currentUser?.id || 'anon',
+                    createdAt: new Date().toISOString(),
+                    status: 'PENDING',
+                    // Garantir priceAtPurchase nos items
+                    items: orderData.items.map(item => ({
+                        ...item,
+                        priceAtPurchase: item.priceAtPurchase ?? item.price,
+                    })),
+                };
+
+                // Atualizar estoque de offers
+                const updatedOffers = state.offers.map(offer => {
+                    const item = orderData.items.find(i => i.offerId === offer.id);
+                    if (item) {
+                        const newQty = offer.availableQuantity - item.quantity;
+                        return {
+                            ...offer,
+                            availableQuantity: newQty,
+                            status: newQty <= 0 ? 'SOLD_OUT' : offer.status
+                        } as Offer;
+                    }
+                    return offer;
+                });
+
+                // Atualizar estoque de products
+                const updatedProducts = state.products.map(product => {
+                    const item = orderData.items.find(i => i.offerId === product.id);
+                    if (item) {
+                        return {
+                            ...product,
+                            stock: Math.max(0, product.stock - item.quantity),
+                        };
+                    }
+                    return product;
+                });
+
+                set({
+                    orders: [newOrder, ...state.orders],
+                    offers: updatedOffers,
+                    products: updatedProducts,
+                });
+            },
+
+            updateOfferStock: (offerId, qty) => set((state) => ({
+                offers: state.offers.map(o => o.id === offerId ? { ...o, availableQuantity: o.availableQuantity - qty } : o)
             })),
 
             updateOrderStatus: (orderId, status) => set((state) => ({
-                orders: state.orders.map(o => o.id === orderId ? { ...o, status } : o)
+                orders: state.orders.map(o => o.id === orderId ? { ...o, status: status as Order['status'] } : o)
             })),
+
+            registerUser: (name) => set({ currentUser: { id: 'u1', name, impactStats: { familiesHelped: 0 } } })
         }),
         {
-            name: 'morere-prod-storage', // Key no LocalStorage
-            storage: createJSONStorage(() => localStorage),
-            skipHydration: true, // Evitar mismatch no SSR (Next.js)
+            name: 'morere-store-v2', // Novo namespace para v2
         }
     )
 );

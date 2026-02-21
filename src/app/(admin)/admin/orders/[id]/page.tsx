@@ -40,7 +40,7 @@ export default function OrderPickingPage({ params }: { params: { id: string } })
 
             <div className="space-y-2 mb-8">
                 {order.items.map((item, idx) => {
-                    const itemId = item.productId + idx;
+                    const itemId = item.offerId + idx;
                     const isChecked = checkedItems.includes(itemId);
                     return (
                         <div

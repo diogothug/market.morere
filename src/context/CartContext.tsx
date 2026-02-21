@@ -1,12 +1,20 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { CartItem, Product } from '@/lib/types';
+import { CartItem } from '@/lib/types';
 import { useToast } from './ToastContext';
+
+// Interface mínima para produtos adicionáveis ao carrinho
+interface CartableProduct {
+    id: string;
+    name: string;
+    unit: string;
+    image?: string;
+}
 
 interface CartContextType {
     items: CartItem[];
-    addItem: (product: Product, availabilityId: string, price: number) => void;
+    addItem: (product: CartableProduct, availabilityId: string, price: number) => void;
     removeItem: (availabilityId: string) => void;
     updateQuantity: (availabilityId: string, delta: number) => void;
     clearCart: () => void;
@@ -41,7 +49,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     const { addToast } = useToast();
 
-    const addItem = (product: Product, availabilityId: string, price: number) => {
+    const addItem = (product: CartableProduct, availabilityId: string, price: number) => {
         setItems((prev) => {
             const existing = prev.find((i) => i.availabilityId === availabilityId);
             if (existing) {

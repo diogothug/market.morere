@@ -44,6 +44,7 @@ export interface Availability {
 
 export interface CartItem {
     availabilityId: string;
+    originalProductId?: string; // ID do produto original (quando vem de Availability)
     productName: string;
     unit: string;
     price: number;
